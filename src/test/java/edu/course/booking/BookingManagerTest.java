@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 
 class BookingManagerTest {
@@ -52,6 +53,20 @@ class BookingManagerTest {
         inOrder.verify(notificationService, times(1))
                 .sendConfirmation(CUSTOMER_ID, EVENT_ID, TRANSACTION_ID);
         verifyNoMoreInteractions(eventRepository, paymentGateway, notificationService);
+    }
+
+    @ParameterizedTest(name = "boundary quantity {0} is accepted")
+    @ValueSource(ints = {1, 5})
+    void boundaryQuantities_areAccepted_andChargedAsQuantityTimesPrice(int quantity) {
+        long expectedTotal = quantity * 2500L;
+        when(eventRepository.isSoldOut(EVENT_ID)).thenReturn(false);
+        when(paymentGateway.processPayment(CUSTOMER_ID, expectedTotal)).thenReturn(TRANSACTION_ID);
+
+        BookingResult result = bookingManager.processBooking(
+                new BookingRequest(CUSTOMER_ID, EVENT_ID, quantity, 2500));
+
+        assertTrue(result.isSuccess());
+        verify(paymentGateway, times(1)).processPayment(CUSTOMER_ID, expectedTotal);
     }
 
     // ---------------------------------------------------------------- M1-US2
@@ -119,5 +134,17 @@ class BookingManagerTest {
         verify(paymentGateway, times(1)).processPayment(CUSTOMER_ID, 5000L);
         verify(eventRepository, never()).saveBooking(any());
         verifyNoInteractions(notificationService);
+    }
+
+    // ---------------------------------------------------------------- constructor injection
+
+    @Test
+    void constructor_rejectsNullDependencies() {
+        assertThrows(NullPointerException.class,
+                () -> new BookingManager(null, notificationService, eventRepository));
+        assertThrows(NullPointerException.class,
+                () -> new BookingManager(paymentGateway, null, eventRepository));
+        assertThrows(NullPointerException.class,
+                () -> new BookingManager(paymentGateway, notificationService, null));
     }
 }
