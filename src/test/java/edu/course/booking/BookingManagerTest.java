@@ -83,4 +83,41 @@ class BookingManagerTest {
                 Arguments.of("negative price", new BookingRequest(CUSTOMER_ID, EVENT_ID, 2, -100))
         );
     }
+
+    // ---------------------------------------------------------------- M1-US3
+
+    @Test
+    void soldOutEvent_returnsSoldOut_andDoesNotPaySaveOrNotify() {
+        BookingRequest request = new BookingRequest(CUSTOMER_ID, EVENT_ID, 2, 2500);
+        when(eventRepository.isSoldOut(EVENT_ID)).thenReturn(true);
+
+        BookingResult result = bookingManager.processBooking(request);
+
+        assertNotNull(result);
+        assertEquals(BookingResult.Status.SOLD_OUT, result.status());
+        assertNull(result.transactionId());
+        verify(eventRepository, times(1)).isSoldOut(EVENT_ID);
+        verify(eventRepository, never()).saveBooking(any());
+        verifyNoInteractions(paymentGateway, notificationService);
+    }
+
+    // ---------------------------------------------------------------- M1-US4
+
+    @Test
+    void failedPayment_returnsPaymentFailed_andDoesNotSaveOrNotify() {
+        BookingRequest request = new BookingRequest(CUSTOMER_ID, EVENT_ID, 2, 2500);
+        when(eventRepository.isSoldOut(EVENT_ID)).thenReturn(false);
+        when(paymentGateway.processPayment(CUSTOMER_ID, 5000L))
+                .thenThrow(new PaymentFailedException("card declined"));
+
+        BookingResult result = bookingManager.processBooking(request);
+
+        assertNotNull(result);
+        assertEquals(BookingResult.Status.PAYMENT_FAILED, result.status());
+        assertNull(result.transactionId());
+        verify(eventRepository, times(1)).isSoldOut(EVENT_ID);
+        verify(paymentGateway, times(1)).processPayment(CUSTOMER_ID, 5000L);
+        verify(eventRepository, never()).saveBooking(any());
+        verifyNoInteractions(notificationService);
+    }
 }
