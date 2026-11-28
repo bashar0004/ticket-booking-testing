@@ -1,5 +1,17 @@
 package edu.course.booking;
 
+import java.util.Objects;
+
+/**
+ * Processes ticket booking requests.
+ *
+ * <p>All collaborators are supplied through the constructor (dependency injection), so production code
+ * can pass real implementations while unit tests pass test doubles.
+ *
+ * <p>Workflow: validate the request, check the event is not sold out, charge the customer, record the
+ * booking, send the confirmation. Each step is only reached if the previous one succeeded, and every
+ * outcome is reported through a {@link BookingResult}.
+ */
 public class BookingManager {
 
     static final int MIN_TICKETS = 1;
@@ -9,14 +21,26 @@ public class BookingManager {
     private final INotificationService notificationService;
     private final IEventRepository eventRepository;
 
+    /**
+     * @throws NullPointerException if any dependency is null
+     */
     public BookingManager(IPaymentGateway paymentGateway,
                           INotificationService notificationService,
                           IEventRepository eventRepository) {
-        this.paymentGateway = paymentGateway;
-        this.notificationService = notificationService;
-        this.eventRepository = eventRepository;
+        this.paymentGateway = Objects.requireNonNull(paymentGateway, "paymentGateway");
+        this.notificationService = Objects.requireNonNull(notificationService, "notificationService");
+        this.eventRepository = Objects.requireNonNull(eventRepository, "eventRepository");
     }
 
+    /**
+     * Processes a booking request.
+     *
+     * @param request the booking request (may be null, which is treated as invalid)
+     * @return {@link BookingResult.Status#INVALID_REQUEST} (no dependency used),
+     *         {@link BookingResult.Status#SOLD_OUT} (no payment, save or confirmation),
+     *         {@link BookingResult.Status#PAYMENT_FAILED} (no save or confirmation), or
+     *         {@link BookingResult.Status#SUCCESS} carrying the payment transaction id
+     */
     public BookingResult processBooking(BookingRequest request) {
         if (!isValid(request)) {
             return BookingResult.invalidRequest();
