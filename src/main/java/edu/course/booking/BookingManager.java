@@ -21,9 +21,16 @@ public class BookingManager {
         if (!isValid(request)) {
             return BookingResult.invalidRequest();
         }
-        eventRepository.isSoldOut(request.eventId()); // result not used yet: no test needs it
+        if (eventRepository.isSoldOut(request.eventId())) {
+            return BookingResult.soldOut();
+        }
         long total = calculateTotal(request);
-        String transactionId = paymentGateway.processPayment(request.customerId(), total);
+        String transactionId;
+        try {
+            transactionId = paymentGateway.processPayment(request.customerId(), total);
+        } catch (PaymentFailedException e) {
+            return BookingResult.paymentFailed();
+        }
         eventRepository.saveBooking(toBooking(request, total, transactionId));
         notificationService.sendConfirmation(request.customerId(), request.eventId(), transactionId);
         return BookingResult.success(transactionId);
