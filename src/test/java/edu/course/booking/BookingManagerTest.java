@@ -23,6 +23,14 @@ class BookingManagerTest {
     private IEventRepository eventRepository;
     private BookingManager bookingManager;
 
+    /**
+     * Builds a request with default customer information (NEW, 0 orders, no newsletter).
+     * The Milestone 1 tests do not care about the customer information, only about the booking itself.
+     */
+    private static BookingRequest request(String customerId, String eventId, int quantity, int price) {
+        return new BookingRequest(customerId, eventId, quantity, price, CustomerType.NEW, 0, false);
+    }
+
     @BeforeEach
     void setUp() {
         paymentGateway = mock(IPaymentGateway.class);
@@ -35,7 +43,7 @@ class BookingManagerTest {
 
     @Test
     void successfulBooking_chargesTotal_savesBooking_sendsConfirmation_andReturnsTransactionId() {
-        BookingRequest request = new BookingRequest(CUSTOMER_ID, EVENT_ID, 3, 2500);
+        BookingRequest request = request(CUSTOMER_ID, EVENT_ID, 3, 2500);
         when(eventRepository.isSoldOut(EVENT_ID)).thenReturn(false);
         when(paymentGateway.processPayment(CUSTOMER_ID, 7500L)).thenReturn(TRANSACTION_ID);
 
@@ -63,7 +71,7 @@ class BookingManagerTest {
         when(paymentGateway.processPayment(CUSTOMER_ID, expectedTotal)).thenReturn(TRANSACTION_ID);
 
         BookingResult result = bookingManager.processBooking(
-                new BookingRequest(CUSTOMER_ID, EVENT_ID, quantity, 2500));
+                request(CUSTOMER_ID, EVENT_ID, quantity, 2500));
 
         assertTrue(result.isSuccess());
         verify(paymentGateway, times(1)).processPayment(CUSTOMER_ID, expectedTotal);
@@ -85,17 +93,17 @@ class BookingManagerTest {
     static Stream<Arguments> invalidRequests() {
         return Stream.of(
                 Arguments.of("null request", null),
-                Arguments.of("null customerId", new BookingRequest(null, EVENT_ID, 2, 2500)),
-                Arguments.of("empty customerId", new BookingRequest("", EVENT_ID, 2, 2500)),
-                Arguments.of("blank customerId", new BookingRequest("   ", EVENT_ID, 2, 2500)),
-                Arguments.of("null eventId", new BookingRequest(CUSTOMER_ID, null, 2, 2500)),
-                Arguments.of("empty eventId", new BookingRequest(CUSTOMER_ID, "", 2, 2500)),
-                Arguments.of("blank eventId", new BookingRequest(CUSTOMER_ID, "   ", 2, 2500)),
-                Arguments.of("quantity 0 (below minimum)", new BookingRequest(CUSTOMER_ID, EVENT_ID, 0, 2500)),
-                Arguments.of("quantity 6 (above maximum)", new BookingRequest(CUSTOMER_ID, EVENT_ID, 6, 2500)),
-                Arguments.of("negative quantity", new BookingRequest(CUSTOMER_ID, EVENT_ID, -1, 2500)),
-                Arguments.of("price 0", new BookingRequest(CUSTOMER_ID, EVENT_ID, 2, 0)),
-                Arguments.of("negative price", new BookingRequest(CUSTOMER_ID, EVENT_ID, 2, -100))
+                Arguments.of("null customerId", request(null, EVENT_ID, 2, 2500)),
+                Arguments.of("empty customerId", request("", EVENT_ID, 2, 2500)),
+                Arguments.of("blank customerId", request("   ", EVENT_ID, 2, 2500)),
+                Arguments.of("null eventId", request(CUSTOMER_ID, null, 2, 2500)),
+                Arguments.of("empty eventId", request(CUSTOMER_ID, "", 2, 2500)),
+                Arguments.of("blank eventId", request(CUSTOMER_ID, "   ", 2, 2500)),
+                Arguments.of("quantity 0 (below minimum)", request(CUSTOMER_ID, EVENT_ID, 0, 2500)),
+                Arguments.of("quantity 6 (above maximum)", request(CUSTOMER_ID, EVENT_ID, 6, 2500)),
+                Arguments.of("negative quantity", request(CUSTOMER_ID, EVENT_ID, -1, 2500)),
+                Arguments.of("price 0", request(CUSTOMER_ID, EVENT_ID, 2, 0)),
+                Arguments.of("negative price", request(CUSTOMER_ID, EVENT_ID, 2, -100))
         );
     }
 
@@ -103,7 +111,7 @@ class BookingManagerTest {
 
     @Test
     void soldOutEvent_returnsSoldOut_andDoesNotPaySaveOrNotify() {
-        BookingRequest request = new BookingRequest(CUSTOMER_ID, EVENT_ID, 2, 2500);
+        BookingRequest request = request(CUSTOMER_ID, EVENT_ID, 2, 2500);
         when(eventRepository.isSoldOut(EVENT_ID)).thenReturn(true);
 
         BookingResult result = bookingManager.processBooking(request);
@@ -120,7 +128,7 @@ class BookingManagerTest {
 
     @Test
     void failedPayment_returnsPaymentFailed_andDoesNotSaveOrNotify() {
-        BookingRequest request = new BookingRequest(CUSTOMER_ID, EVENT_ID, 2, 2500);
+        BookingRequest request = request(CUSTOMER_ID, EVENT_ID, 2, 2500);
         when(eventRepository.isSoldOut(EVENT_ID)).thenReturn(false);
         when(paymentGateway.processPayment(CUSTOMER_ID, 5000L))
                 .thenThrow(new PaymentFailedException("card declined"));
