@@ -44,4 +44,40 @@ class DiscountCalculatorTest {
                                                        boolean newsletter, int expectedPercent) {
         assertEquals(expectedPercent, calculator.calculateDiscountPercent(type, orders, newsletter));
     }
+
+    // ---------------------------------------------------------------- invalid and infeasible inputs
+    // Tested separately from the pair-wise table: an invalid value must be the only reason for the failure.
+
+    @ParameterizedTest(name = "negative order count {0} is rejected")
+    @ValueSource(ints = {-1, -100})
+    void negativeOrderCount_throwsIllegalArgumentException(int orders) {
+        assertThrows(IllegalArgumentException.class,
+                () -> calculator.calculateDiscountPercent(CustomerType.REGULAR, orders, false));
+    }
+
+    @Test
+    void nullCustomerType_throwsIllegalArgumentException() {
+        assertThrows(IllegalArgumentException.class,
+                () -> calculator.calculateDiscountPercent(null, 5, false));
+    }
+
+    @ParameterizedTest(name = "NEW customer with {0} orders is infeasible")
+    @ValueSource(ints = {10, 25})
+    void newCustomerWithLoyalOrderCount_throwsIllegalArgumentException(int orders) {
+        assertThrows(IllegalArgumentException.class,
+                () -> calculator.calculateDiscountPercent(CustomerType.NEW, orders, false));
+    }
+
+    // ---------------------------------------------------------------- order-count block boundaries
+
+    @ParameterizedTest(name = "REGULAR with {0} orders -> {1}%")
+    @CsvSource({
+            "0,  8",
+            "9,  8",
+            "10, 13"
+    })
+    void orderCountBoundaries_applyTheLoyaltyBonusFromTenOrders(int orders, int expectedPercent) {
+        assertEquals(expectedPercent,
+                calculator.calculateDiscountPercent(CustomerType.REGULAR, orders, false));
+    }
 }
