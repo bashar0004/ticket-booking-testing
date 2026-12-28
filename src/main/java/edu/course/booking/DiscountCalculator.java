@@ -19,10 +19,14 @@ public class DiscountCalculator {
 
     /**
      * @return the discount as a whole percentage from 0 to 15
+     * @throws IllegalArgumentException if the customer type is null, the order count is negative,
+     *                                  or a NEW customer has {@value #LOYALTY_THRESHOLD} or more orders
      */
     public int calculateDiscountPercent(CustomerType customerType,
                                         int totalOrdersInLastYear,
                                         boolean subscribedToNewsletter) {
+        validate(customerType, totalOrdersInLastYear);
+
         int percent = BASE_DISCOUNT;
         if (subscribedToNewsletter) {
             percent += NEWSLETTER_BONUS;
@@ -32,6 +36,19 @@ public class DiscountCalculator {
             percent += LOYALTY_BONUS;
         }
         return Math.min(percent, MAX_DISCOUNT);
+    }
+
+    private static void validate(CustomerType customerType, int totalOrdersInLastYear) {
+        if (customerType == null) {
+            throw new IllegalArgumentException("customerType must not be null");
+        }
+        if (totalOrdersInLastYear < 0) {
+            throw new IllegalArgumentException("totalOrdersInLastYear must not be negative");
+        }
+        if (customerType == CustomerType.NEW && isLoyal(totalOrdersInLastYear)) {
+            throw new IllegalArgumentException("a NEW customer cannot have "
+                    + LOYALTY_THRESHOLD + " or more orders");
+        }
     }
 
     private static int customerTypeBonus(CustomerType customerType) {
@@ -46,3 +63,4 @@ public class DiscountCalculator {
         return totalOrdersInLastYear >= LOYALTY_THRESHOLD;
     }
 }
+
