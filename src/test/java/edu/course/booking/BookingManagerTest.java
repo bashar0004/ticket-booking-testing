@@ -25,7 +25,7 @@ class BookingManagerTest {
 
     /**
      * Builds a request with default customer information (NEW, 0 orders, no newsletter).
-     * The Milestone 1 tests do not care about the customer information, only about the booking itself.
+     * This customer gets the 5% base discount only, so 2500 per ticket is charged as 2375.
      */
     private static BookingRequest request(String customerId, String eventId, int quantity, int price) {
         return new BookingRequest(customerId, eventId, quantity, price, CustomerType.NEW, 0, false);
@@ -45,7 +45,7 @@ class BookingManagerTest {
     void successfulBooking_chargesTotal_savesBooking_sendsConfirmation_andReturnsTransactionId() {
         BookingRequest request = request(CUSTOMER_ID, EVENT_ID, 3, 2500);
         when(eventRepository.isSoldOut(EVENT_ID)).thenReturn(false);
-        when(paymentGateway.processPayment(CUSTOMER_ID, 7500L)).thenReturn(TRANSACTION_ID);
+        when(paymentGateway.processPayment(CUSTOMER_ID, 7125L)).thenReturn(TRANSACTION_ID);
 
         BookingResult result = bookingManager.processBooking(request);
 
@@ -55,9 +55,9 @@ class BookingManagerTest {
 
         InOrder inOrder = inOrder(eventRepository, paymentGateway, notificationService);
         inOrder.verify(eventRepository, times(1)).isSoldOut(EVENT_ID);
-        inOrder.verify(paymentGateway, times(1)).processPayment(CUSTOMER_ID, 7500L);
+        inOrder.verify(paymentGateway, times(1)).processPayment(CUSTOMER_ID, 7125L);
         inOrder.verify(eventRepository, times(1))
-                .saveBooking(new Booking(CUSTOMER_ID, EVENT_ID, 3, 7500L, TRANSACTION_ID));
+                .saveBooking(new Booking(CUSTOMER_ID, EVENT_ID, 3, 7125L, TRANSACTION_ID));
         inOrder.verify(notificationService, times(1))
                 .sendConfirmation(CUSTOMER_ID, EVENT_ID, TRANSACTION_ID);
         verifyNoMoreInteractions(eventRepository, paymentGateway, notificationService);
@@ -65,8 +65,8 @@ class BookingManagerTest {
 
     @ParameterizedTest(name = "boundary quantity {0} is accepted")
     @ValueSource(ints = {1, 5})
-    void boundaryQuantities_areAccepted_andChargedAsQuantityTimesPrice(int quantity) {
-        long expectedTotal = quantity * 2500L;
+    void boundaryQuantities_areAccepted_andChargedTheDiscountedTotal(int quantity) {
+        long expectedTotal = quantity * 2375L;
         when(eventRepository.isSoldOut(EVENT_ID)).thenReturn(false);
         when(paymentGateway.processPayment(CUSTOMER_ID, expectedTotal)).thenReturn(TRANSACTION_ID);
 
@@ -75,6 +75,22 @@ class BookingManagerTest {
 
         assertTrue(result.isSuccess());
         verify(paymentGateway, times(1)).processPayment(CUSTOMER_ID, expectedTotal);
+    }
+
+    // ---------------------------------------------------------------- M2 discount
+
+    @Test
+    void discountedFinalAmount_isPassedToThePaymentGateway() {
+        // 505 cents at 7% (base 5% + newsletter 2%): discount 35.35 is truncated to 35, so 470 is charged.
+        BookingRequest request = new BookingRequest(
+                CUSTOMER_ID, EVENT_ID, 1, 505, CustomerType.NEW, 0, true);
+        when(eventRepository.isSoldOut(EVENT_ID)).thenReturn(false);
+        when(paymentGateway.processPayment(CUSTOMER_ID, 470L)).thenReturn(TRANSACTION_ID);
+
+        BookingResult result = bookingManager.processBooking(request);
+
+        assertTrue(result.isSuccess());
+        verify(paymentGateway, times(1)).processPayment(CUSTOMER_ID, 470L);
     }
 
     // ---------------------------------------------------------------- M1-US2
@@ -130,7 +146,7 @@ class BookingManagerTest {
     void failedPayment_returnsPaymentFailed_andDoesNotSaveOrNotify() {
         BookingRequest request = request(CUSTOMER_ID, EVENT_ID, 2, 2500);
         when(eventRepository.isSoldOut(EVENT_ID)).thenReturn(false);
-        when(paymentGateway.processPayment(CUSTOMER_ID, 5000L))
+        when(paymentGateway.processPayment(CUSTOMER_ID, 4750L))
                 .thenThrow(new PaymentFailedException("card declined"));
 
         BookingResult result = bookingManager.processBooking(request);
@@ -139,7 +155,7 @@ class BookingManagerTest {
         assertEquals(BookingResult.Status.PAYMENT_FAILED, result.status());
         assertNull(result.transactionId());
         verify(eventRepository, times(1)).isSoldOut(EVENT_ID);
-        verify(paymentGateway, times(1)).processPayment(CUSTOMER_ID, 5000L);
+        verify(paymentGateway, times(1)).processPayment(CUSTOMER_ID, 4750L);
         verify(eventRepository, never()).saveBooking(any());
         verifyNoInteractions(notificationService);
     }
