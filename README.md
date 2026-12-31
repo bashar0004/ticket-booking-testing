@@ -1,6 +1,29 @@
-# Software Testing Semester Project Starter
+# Ticket Booking System
 
-This repository contains the setup and templates for the semester Ticket Booking System project. It provides configuration and guidance only. It does **not** provide solutions to the assessed requirements.
+Software Testing (2010031410) semester project: a small ticket booking system used to practise Test-Driven Development, mocking, Input Space Partitioning, pair-wise coverage and parameterized testing.
+
+## What it does
+
+`BookingManager.processBooking(...)` validates a request (1 to 5 tickets), checks that the event is not sold out, applies the customer's discount, charges the final amount, saves the booking and sends a confirmation. Payment, notification and storage are interfaces, replaced by Mockito test doubles in the tests.
+
+## Discount rules (Milestone 2)
+
+| Rule | Discount |
+|---|---|
+| Base, every valid customer | 5% |
+| Newsletter subscriber | +2% |
+| Customer type | NEW +0%, REGULAR +3%, PREMIUM +5% |
+| 10 or more orders in the last year | +5% |
+| Maximum total | 15% |
+
+The amount charged is `subtotal - (subtotal * percent / 100)`, using integer division.
+
+`DiscountCalculator` throws `IllegalArgumentException` for a null customer type, a negative order count, or a NEW customer with 10 or more orders. `BookingManager` lets this exception through, so nothing is charged, saved or sent.
+
+## Tests
+
+- `BookingManagerTest`: booking outcomes, interaction verification and the discounted payment amount.
+- `DiscountCalculatorTest`: pair-wise parameterized test, invalid and infeasible inputs, and order-count boundaries.
 
 ## Quick start
 
@@ -40,16 +63,6 @@ The HTML report will be available at `target/site/jacoco/index.html`.
 - Student guides: `docs/guides/`
 
 You may add small supporting classes and packages when needed. Do not add a GUI, database, REST API, or real external integrations.
-
-## Suggested workflow
-
-1. Read `PROJECT_SPECIFICATION.md`.
-2. Add all team members to the repository.
-3. Complete `docs/templates/TEAM_CONTRIBUTION_MATRIX.md` as work progresses.
-4. For TDD work, commit the failing test, the minimum implementation, and any meaningful refactoring.
-5. Run `mvn clean test` before pushing.
-6. Complete the report, manifest, AI declaration/log, and checklist.
-7. Create the Moodle submission using the script in `scripts/` or the equivalent commands in the submission guide.
 
 ## Important
 
