@@ -6,7 +6,7 @@ package edu.course.booking;
  * @param customerId         the customer who booked
  * @param eventId            the booked event
  * @param ticketQuantity     number of tickets booked
- * @param totalAmountInCents amount charged (ticketQuantity x pricePerTicketInCents)
+ * @param totalAmountInCents amount charged, after the discount
  * @param transactionId      transaction id returned by the payment gateway
  */
 public record Booking(String customerId,

@@ -8,8 +8,8 @@ import java.util.Objects;
  * <p>All collaborators are supplied through the constructor (dependency injection), so production code
  * can pass real implementations while unit tests pass test doubles.
  *
- * <p>Workflow: validate the request, check the event is not sold out, charge the customer, record the
- * booking, send the confirmation. Each step is only reached if the previous one succeeded, and every
+ * <p>Workflow: validate the request, check the event is not sold out, apply the customer's discount,
+ * charge the final amount, record the booking, send the confirmation. Each step is only reached if the previous one succeeded, and every
  * outcome is reported through a {@link BookingResult}.
  */
 public class BookingManager {
@@ -20,6 +20,7 @@ public class BookingManager {
     private final IPaymentGateway paymentGateway;
     private final INotificationService notificationService;
     private final IEventRepository eventRepository;
+    private final DiscountCalculator discountCalculator = new DiscountCalculator();
 
     /**
      * @throws NullPointerException if any dependency is null
@@ -40,6 +41,8 @@ public class BookingManager {
      *         {@link BookingResult.Status#SOLD_OUT} (no payment, save or confirmation),
      *         {@link BookingResult.Status#PAYMENT_FAILED} (no save or confirmation), or
      *         {@link BookingResult.Status#SUCCESS} carrying the payment transaction id
+     * @throws IllegalArgumentException if the customer information is rejected by
+     *                                  {@link DiscountCalculator}; nothing is charged, saved or sent
      */
     public BookingResult processBooking(BookingRequest request) {
         if (!isValid(request)) {
@@ -48,7 +51,7 @@ public class BookingManager {
         if (eventRepository.isSoldOut(request.eventId())) {
             return BookingResult.soldOut();
         }
-        long total = calculateTotal(request);
+        long total = calculateFinalAmount(request);
         String transactionId;
         try {
             transactionId = paymentGateway.processPayment(request.customerId(), total);
@@ -73,8 +76,13 @@ public class BookingManager {
         return text == null || text.isBlank();
     }
 
-    private static long calculateTotal(BookingRequest request) {
-        return (long) request.ticketQuantity() * request.pricePerTicketInCents();
+    private long calculateFinalAmount(BookingRequest request) {
+        long subtotal = (long) request.ticketQuantity() * request.pricePerTicketInCents();
+        int discountPercent = discountCalculator.calculateDiscountPercent(request.customerType(),
+                request.totalOrdersInLastYear(), request.subscribedToNewsletter());
+        // Integer division: any fractional cent of the discount is discarded.
+        long discount = subtotal * discountPercent / 100;
+        return subtotal - discount;
     }
 
     private static Booking toBooking(BookingRequest request, long total, String transactionId) {
